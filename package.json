@@ -1,0 +1,11 @@
+{
+  "name": "llm-lens-attention-sampling-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LLM 透视仪：Attention 注意力机制与温度采样实验室（纯静态，零依赖）",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/*.test.js"
+  }
+}

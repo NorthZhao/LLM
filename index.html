@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLM 透视仪：Attention 注意力机制与温度采样实验室</title>
+  <meta name="description" content="交互式科普：亲眼看见 Self-Attention 注意力如何流动，亲手调节 Temperature / Top-P / Top-K 观察大模型如何选出下一个词。" />
+  <meta name="theme-color" content="#070B14" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070B14'/%3E%3Cpath d='M12 44 C20 14 44 14 52 44' stroke='%2338BDF8' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='44' r='5' fill='%23A78BFA'/%3E%3Ccircle cx='52' cy='44' r='5' fill='%23FBBF24'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+        <defs>
+          <linearGradient id="logoG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#38BDF8" /><stop offset=".55" stop-color="#A78BFA" /><stop offset="1" stop-color="#FBBF24" />
+          </linearGradient>
+        </defs>
+        <rect x="1" y="1" width="46" height="46" rx="12" fill="rgba(56,189,248,.06)" stroke="rgba(148,163,184,.25)" />
+        <path d="M10 34 C16 10 32 10 38 34" stroke="url(#logoG)" stroke-width="3.2" fill="none" stroke-linecap="round" />
+        <path d="M10 34 C14 22 20 22 24 34" stroke="#38BDF8" stroke-opacity=".45" stroke-width="2" fill="none" stroke-linecap="round" />
+        <circle cx="10" cy="34" r="3.4" fill="#38BDF8" /><circle cx="24" cy="34" r="2.6" fill="#A78BFA" /><circle cx="38" cy="34" r="3.4" fill="#FBBF24" />
+      </svg>
+      <div class="brand-text">
+        <h1>LLM 透视仪</h1>
+        <p class="sub">Attention 注意力机制 × 温度采样实验室</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="模块切换">
+      <button class="tab active" role="tab" data-tab="attention" aria-selected="true">
+        <span>① 自注意力透视</span><small>Self-Attention</small>
+      </button>
+      <button class="tab" role="tab" data-tab="sampling" aria-selected="false">
+        <span>② 采样实验室</span><small>Next-Token Sampling</small>
+      </button>
+      <span class="tab-indicator" aria-hidden="true"></span>
+    </nav>
+
+    <div class="top-actions">
+      <button id="btn-rec" class="btn ghost" title="隐藏说明文字，适合 B 站 / 小红书录屏">🎬 录屏演示模式</button>
+      <button id="btn-fs" class="btn ghost icon" title="全屏（快捷键 F）" aria-label="全屏">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= 模块 1：自注意力 ================= -->
+    <section id="panel-attention" class="panel active" role="tabpanel" aria-label="自注意力透视">
+      <div class="panel-intro explain">
+        <h2>同一个「它」，指的是谁？<em>Self-Attention 让每个词去"看"句子里的其他词</em></h2>
+      </div>
+      <div class="attn-layout">
+        <div class="card stage-card">
+          <div class="card-head">
+            <div class="seg" id="attn-sentences" aria-label="例句"></div>
+            <button id="attn-swap" class="swap-btn" title="一键对比：只改一个字">
+              <span class="sw-a">累</span><span class="sw-arrow">⇄</span><span class="sw-b">宽</span>
+            </button>
+          </div>
+          <div class="head-row">
+            <div class="heads" id="attn-heads" aria-label="注意力头"></div>
+            <p class="head-desc explain" id="attn-head-desc"></p>
+          </div>
+
+          <div class="stage" id="attn-stage">
+            <svg id="attn-svg" aria-hidden="true"></svg>
+            <div class="tokens" id="attn-tokens"></div>
+          </div>
+
+          <div class="stage-caption" id="attn-caption"></div>
+          <div class="stage-note" id="attn-note"></div>
+          <p class="hint explain">💡 悬停任意 Token 预览它的注意力，点击锁定焦点 · 弧线粗细 / 亮度 / 发光强度 ∝ 注意力权重 · 青色端 = 查询者 Query，金色端 = 被关注者 Key</p>
+        </div>
+
+        <div class="side-col">
+          <div class="card heat-card">
+            <div class="card-title">
+              <span>Attention Matrix 热力图</span>
+              <span class="badge" id="heat-head"></span>
+            </div>
+            <p class="explain small">行 = 查询 Query（谁在看），列 = 键 Key（被看谁），每一行之和恒为 100%。悬停格子联动弧线。</p>
+            <div class="heatmap" id="attn-heatmap"></div>
+            <div class="legend"><span>0%</span><i class="legend-bar"></i><span>100%</span></div>
+          </div>
+
+          <details class="card math-card" id="attn-math-wrap" open>
+            <summary><span>📐 数学原理一步步看</span><small>Q · K / √d → Softmax</small></summary>
+            <div id="attn-math" class="math"></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 模块 2：采样实验室 ================= -->
+    <section id="panel-sampling" class="panel" role="tabpanel" aria-label="采样实验室">
+      <div class="panel-intro explain">
+        <h2>模型每次只"掷一次骰子"<em>Temperature / Top-P / Top-K 决定这颗骰子有多"偏心"</em></h2>
+      </div>
+      <div class="samp-layout">
+        <div class="card samp-left">
+          <div class="seg" id="samp-scenes" aria-label="场景"></div>
+
+          <div class="context-box">
+            <div class="ctx-head"><span>上文 Prompt</span><span id="samp-step" class="step-badge"></span></div>
+            <div id="samp-context" class="context" aria-live="polite"></div>
+          </div>
+
+          <div class="actions">
+            <button id="btn-sample" class="btn primary">🎲 采样下一个词</button>
+            <button id="btn-batch" class="btn">🔁 连抽 10 次看分布</button>
+            <button id="btn-auto" class="btn">⏩ 一键续写</button>
+            <button id="btn-reset" class="btn ghost">↺ 重置</button>
+          </div>
+
+          <div class="presets" id="samp-presets"></div>
+
+          <div class="sliders">
+            <label class="slider" style="--c1:#38BDF8;--c2:#FBBF24">
+              <span class="sl-name">温度 Temperature <output id="out-temp">0.80</output></span>
+              <input id="sl-temp" type="range" min="0.1" max="2" step="0.05" value="0.8" />
+              <span class="sl-tip explain">越低越"保守"（强者恒强），越高越"随机"（众生平等）</span>
+            </label>
+            <label class="slider" style="--c1:#A78BFA;--c2:#38BDF8">
+              <span class="sl-name">核采样 Top-P <output id="out-topp">0.95</output></span>
+              <input id="sl-topp" type="range" min="0.1" max="1" step="0.01" value="0.95" />
+              <span class="sl-tip explain">只在累计概率达到 P 的"核心候选圈"里抽签</span>
+            </label>
+            <label class="slider" style="--c1:#FBBF24;--c2:#A78BFA">
+              <span class="sl-name">前 K 名 Top-K <output id="out-topk">12</output></span>
+              <input id="sl-topk" type="range" min="1" max="12" step="1" value="12" />
+              <span class="sl-tip explain">只允许排名前 K 的词参与抽签，K=1 即"贪心解码"</span>
+            </label>
+          </div>
+
+          <div class="formula" id="samp-formula"></div>
+        </div>
+
+        <div class="card samp-right">
+          <div class="card-title">
+            <span>候选词概率分布</span>
+            <span class="badge" id="samp-pipeline"></span>
+            <span class="badge gold" id="samp-sum"></span>
+          </div>
+          <div class="bar-legend explain small">
+            <span><i class="lg-ghost"></i>虚影 = 截断前的 Softmax 概率</span>
+            <span><i class="lg-fill"></i>实条 = 重归一化后的真实抽中概率</span>
+            <span class="kinds"><i style="--kc:#38BDF8"></i>常规 <i style="--kc:#A78BFA"></i>有趣 <i style="--kc:#FBBF24"></i>离谱</span>
+          </div>
+          <div class="bars" id="samp-bars"></div>
+
+          <div class="roulette-wrap">
+            <div class="roulette-label"><span>🎯 概率轮盘</span><span class="explain small">指针停在哪一段，就抽中哪个词（宽度 = 概率）</span></div>
+            <div class="roulette" id="samp-roulette">
+              <div class="segs"></div>
+              <div class="pointer"></div>
+            </div>
+          </div>
+
+          <div class="hist empty" id="samp-hist"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot-note">
+    <span>ⓘ 为便于直观理解，注意力权重与候选词分布为教学演示用真实感模拟数据；核心计算公式（Softmax / Temperature / Top-P / Top-K）均为严格数学实现。</span>
+    <span class="keys explain"><kbd>F</kbd> 全屏 · <kbd>1</kbd>/<kbd>2</kbd> 切换模块 · <kbd>Space</kbd> 采样</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
